@@ -13,6 +13,8 @@
     "clean": "node build.mjs --clean",
     "pretest": "npm run build",
     "test": "node --test minify.test.mjs w.test.mjs",
+    "prebench": "npm run build",
+    "bench": "node bench.mjs",
     "prepack": "npm run build"
   },
   "devDependencies": {
