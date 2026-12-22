@@ -10,7 +10,7 @@ npx w packages/w/examples/node.w
 
 This writes `build/node.wasm`. WAT stays in memory unless you pass `--wat=path`. The example defines an allocator and a node layout, then exports this function.
 
-```w
+```rust
 export fn createNode(type: i32) -> ptr {
   let node = alloc(sizeof(Node))
   node.type = type
@@ -41,7 +41,7 @@ Open [W.novaextension](editors/nova/W.novaextension) in Nova to install highligh
 
 Use commas to separate members. W also accepts whitespace alone. IDs start at zero. An explicit value such as `End = 10` sets the next member to 11. `Op.count` gives the table length, one more than the largest ID.
 
-```w
+```rust
 enum Prec { Low, Sum, Product }
 
 enum Op(strings text, bytes precedence) {
@@ -60,7 +60,7 @@ Each column generates a lookup table. Strings use four-byte pointers, bytes use 
 
 ### Functions and control flow
 
-```w
+```rust
 struct Point { x: i32, y: i32 }
 fn Point.sum() = self.x + self.y;
 
