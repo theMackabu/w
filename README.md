@@ -4,7 +4,7 @@ A JavaScript minifier written in W and compiled to WebAssembly. The npm workspac
 
 | Package | Contents |
 | --- | --- |
-| [W](packages/w) | Compiler, CLI, language guide and example |
+| [W](packages/w) | Compiler, CLI, language guide, example and Nova extension |
 | [Minifier](packages/minifier) | W implementation, source order and reference Wasm |
 | [JavaScript](packages/js) | Public `wat-minify` module, CLI and benchmark |
 
@@ -29,4 +29,4 @@ The build verifies the Wasm against the [reference binary](packages/minifier/ref
 | `npm run clean` | Remove generated build directories |
 | `npx w packages/w/examples/node.w` | Compile the standalone example to `build/node.wasm` |
 
-The [W guide](packages/w/README.md) covers the language. The [minifier guide](packages/minifier/README.md) explains how to compare an experimental build with the verified runtime.
+The [W guide](packages/w/README.md) covers the language and [Nova extension](packages/w/editors/nova/W.novaextension). The [minifier guide](packages/minifier/README.md) explains how to compare an experimental build with the verified runtime.

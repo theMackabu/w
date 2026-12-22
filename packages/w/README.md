@@ -31,6 +31,10 @@ console.log(new Uint8Array(memory.buffer)[address]);
 
 Pass one or more W files to `npx w`. Use `--out=path` and `--wat=path` for output paths, `--check=path` for an exact binary check, `--debug` to skip optimization and `--names` to retain debug names. For programmatic use, `compile([{ file, text }], options)` from [`@wat-minify/w`](src/index.mjs) returns `{ binary, wat, heapBase, pages }`.
 
+## Editing W
+
+Open [W.novaextension](editors/nova/W.novaextension) in Nova to install highlighting, folding and symbols. The [grammar](editors/nova/grammar.cjs) covers the minifier and the standalone example.
+
 ## Language guide
 
 ### Enums and flags

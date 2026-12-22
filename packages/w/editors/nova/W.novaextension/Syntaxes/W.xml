@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<syntax name="w">
+  <meta>
+    <name>W</name>
+    <type>compiled</type>
+    <preferred-file-extension>w</preferred-file-extension>
+  </meta>
+  <detectors>
+    <extension priority="1.0">w</extension>
+  </detectors>
+  <indentation>
+    <increase><expression>[({\[]\s*$</expression></increase>
+    <decrease><expression>^\s*[)}\]]</expression></decrease>
+  </indentation>
+  <brackets>
+    <pair open="(" close=")" />
+    <pair open="[" close="]" />
+    <pair open="{" close="}" />
+  </brackets>
+  <autoclosing-pairs>
+    <pair open="(" close=")" notIn="string" />
+    <pair open="[" close="]" notIn="string" />
+    <pair open="{" close="}" notIn="string" />
+    <pair open="&quot;" close="&quot;" notIn="string" />
+    <pair open="'" close="'" notIn="string" />
+  </autoclosing-pairs>
+  <surrounding-pairs>
+    <pair open="(" close=")" />
+    <pair open="[" close="]" />
+    <pair open="{" close="}" />
+    <pair open="&quot;" close="&quot;" />
+    <pair open="'" close="'" />
+  </surrounding-pairs>
+  <injection><expression>^w$</expression></injection>
+  <tree-sitter>
+    <highlights />
+    <symbols />
+    <folds />
+  </tree-sitter>
+</syntax>
