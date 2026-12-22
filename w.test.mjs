@@ -138,3 +138,167 @@ test('a mismatched reference leaves both outputs untouched', t => {
   strictEqual(readFileSync(wasm, 'utf8'), 'original wasm');
   strictEqual(readFileSync(wat, 'utf8'), 'original wat');
 });
+
+test('named enums share IDs with their spelling and precedence tables', () => {
+  const { binary } = build(`
+    enum Prec { Low, Sum, Product }
+    enum Op(strings text, bytes power) {
+      Unknown,
+      Add("+", Prec.Sum), Sub("-", Prec.Sum),
+      Mul("*", Prec.Product),
+      End("end"),
+    }
+    flags Access { Read, Write, Execute }
+
+    export fn text(op: Op) = load32(op << 2, Op.text)
+    export fn power(op: Op) = load8(op, Op.power)
+    export fn count() = Op.count
+    export fn permissions() = Access.Read | Access.Execute
+    export fn product() = power(Op.Mul)
+  `);
+
+  const api = instantiate(binary);
+  strictEqual(api.count(), 5);
+  strictEqual(api.text(0), 0);
+  strictEqual(new Uint8Array(api.memory.buffer)[api.text(1)], '+'.charCodeAt(0));
+  strictEqual(api.power(2), 1);
+  strictEqual(api.product(), 2);
+  strictEqual(api.power(4), 0);
+  strictEqual(api.permissions(), 5);
+});
+
+test('enum diagnostics cover name conflicts and invalid metadata', () => {
+  throws(() => build('enum T { A A }'), /Duplicate name/);
+  throws(() => build('enum T { A } fn f() = T.B'), /Unknown enum member 'T.B'/);
+  throws(() => build('enum T(bytes size) { A(256) }'), /Byte outside/);
+  throws(() => build('enum T(strings text) { A(1) }'), /Expected a string literal/);
+  throws(() => build('enum T(bytes size) { A(1, 2) }'), /Too many values/);
+  throws(() => build('enum T(bytes size) { A B = 0 }'), /duplicate table index/);
+});
+
+test('methods infer receiver and return types and update a field exactly once', () => {
+  const { binary } = build(`
+    struct Point {
+      x: i32, y: i32
+      fn sum() = self.x + self.y
+    }
+    region Storage[PointSize]
+    const PointSize = sizeof(Point)
+    global visits = 0, wide = 5n
+
+    export fn run() {
+      let p = point()
+      p.x = 7
+      p.y = 3
+      p.scale(2)
+      point().x += p.y
+      wide++
+      return extend(p.sum() + visits) + wide
+    }
+
+    fn point() { visits++; return Point(Storage); }
+    fn Point.scale(n: i32) { self.x *= n; self.y *= n; }
+  `, { debug: true });
+
+  strictEqual(instantiate(binary).run(), 34n);
+  throws(() => build('struct P { x: i32 } fn f(p: P) = p.missing()'), /No method/);
+});
+
+test('for updates run on continue and sparse switch evaluates its selector once', () => {
+  const { binary } = build(`
+    global calls = 0
+    fn key(n: i32) { calls++; return n; }
+
+    export fn run() {
+      let sum = 0, i = 100
+      for (let i = 0; i < 6; i++) {
+        switch (key(i)) {
+          case 0, 2: continue
+          case 1: sum += 10
+          case 3: sum += 2; break
+          default: sum++
+        }
+        sum += i
+      }
+      for (let i = 2; i; --i) sum--
+      return sum + calls + i
+    }
+  `);
+  strictEqual(instantiate(binary).run(), 133);
+});
+
+test('compound arithmetic and logical operators preserve order and short circuit', () => {
+  const { binary } = build(`
+    global calls = 0
+    fn tick() { calls++; return 1; }
+    export fn run() {
+      let x = 7
+      x *= 4; x /= 2; x %= 5; x <<= 2; x >>= 1
+      x |= 3; x &= 9; x ^= 1; x >>>= 2
+      if (0 && tick()) return -1
+      if (1 || tick()) ++x
+      let skipped = 0 && tick()
+      return x + calls + skipped + ~0
+    }
+  `);
+  strictEqual(instantiate(binary).run(), 2);
+});
+
+test('single-use helpers preserve early exits, local scopes and argument values', () => {
+  const { wat, binary } = build(`
+    global total = 0
+
+    export fn run(x: i32) -> i32 {
+      let value = x + 1
+      if (x == 0 || x == 1) return small(value)
+      for (let i = 0; i < x; i++) add(i)
+      return large(value)
+    }
+
+    fn small(x: i32) -> i32 {
+      let value = x * 2
+      if (value == 2) return 7
+      return value
+    }
+
+    fn add(x: i32) -> void {
+      let value = x + 1
+      total += value
+    }
+
+    fn large(x: i32) -> i32 {
+      let value = total
+      for (let value = 0; value < 2; value++) x++
+      return x + value
+    }
+  `, { debug: true });
+
+  doesNotMatch(wat, /\(call \$(small|add|large)\b/);
+  const { run } = instantiate(binary);
+  strictEqual(run(0), 7);
+  strictEqual(run(1), 4);
+  strictEqual(run(3), 12);
+});
+
+test('aliased arguments and mutable procedure parameters stay independent', () => {
+  const { binary } = build(`
+    global total = 0
+
+    export fn run(x: i32) -> i32 {
+      add(x)
+      return pair(x, x)
+    }
+
+    fn add(x: i32) -> void {
+      x++
+      total += x
+    }
+
+    fn pair(x: i32, y: i32) -> i32 {
+      x++
+      return total + x + y
+    }
+  `, { debug: true });
+
+  strictEqual(instantiate(binary).run(3), 11);
+});

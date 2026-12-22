@@ -42,8 +42,68 @@ export function stringValue({ at, text }) {
   fail(at, 'Expected a string literal');
 }
 
+function walk(node, visit, parent) {
+  if (!node || typeof node !== 'object') return;
+  if (node.kind) visit(node, parent);
+  for (const [key, child] of Object.entries(node)) {
+    if (key !== 'at') walk(child, visit, node);
+  }
+}
+
+function canInline(fn, caller, call, tail) {
+  if (fn.exported || fn.owner || !fn.result) return false;
+  if (fn.at.file !== caller.at.file || fn.at.line <= caller.at.line) return false;
+  if (call.args.length !== fn.params.length) return false;
+
+  if (tail) {
+    if (fn.result !== caller.result) return false;
+    return fn.result === 'void' || fn.body.at(-1)?.kind === 'return';
+  }
+
+  if (fn.result !== 'void') return false;
+  let safe = true;
+  walk(fn.body, node => {
+    if (node.kind === 'return') safe = false;
+    if (node.kind === 'let' && node.bindings.some(binding => !binding.value)) safe = false;
+    if (node.kind !== 'assign' || node.target.kind !== 'name') return;
+    if (fn.params.some(param => param.name === node.target.name)) safe = false;
+  });
+  return safe;
+}
+
+function inlineHelpers(layout) {
+  const uses = new Map();
+  for (const caller of layout.functions.values()) {
+    walk(caller.body, (call, parent) => {
+      if (call.kind !== 'call') return;
+      const fn = layout.functions.get(call.name);
+      if (!fn) return;
+      const tail = parent.kind === 'return';
+      const direct = tail || parent.kind === 'expression';
+      uses.set(fn, direct && !uses.has(fn) ? { caller, call, tail } : null);
+    });
+  }
+
+  const helpers = new Set();
+  for (const [fn, use] of uses) {
+    if (!use || layout.structs.has(fn.name) || ['sizeof', 'select'].includes(fn.name)) continue;
+    const { caller, call, tail } = use;
+    if (!canInline(fn, caller, call, tail)) continue;
+
+    const names = new Set();
+    for (const arg of call.args) {
+      if (arg.kind !== 'name' || arg.global) break;
+      if (layout.globals.has(arg.name) || layout.constants.has(arg.name)) break;
+      names.add(arg.name);
+    }
+    if (names.size === call.args.length) helpers.add(fn);
+  }
+  return helpers;
+}
+
 export class Layout {
   constants = new Map();
+  enums = new Map();
   structs = new Map();
   functions = new Map();
   globals = new Map([['heap_base', 'ptr']]);
@@ -54,24 +114,35 @@ export class Layout {
   constructor(declarations) {
     for (const item of declarations) {
       if (item.kind === 'struct') define(this.structs, item, { fields: new Map() });
+      if (item.kind === 'enum' && item.name) define(this.enums, item, new Map());
       if (item.kind === 'fn') define(this.functions, item, item);
-      if (item.kind === 'global') define(this.globals, item, item.type);
+      if (item.kind === 'global') {
+        const value = item.value.kind === 'unary' ? item.value.value : item.value;
+        item.type ??= value.text?.endsWith('n') ? 'i64' : 'i32';
+        define(this.globals, item, item.type);
+      }
     }
 
     for (const item of declarations) {
       if (item.kind === 'struct') this.layoutStruct(item);
       if (item.kind === 'const') define(this.constants, item, this.constant(item.value));
-      if (item.kind === 'enum') this.layoutEnum(item.items);
-      if (item.kind === 'bytes' || item.kind === 'strings') this.layoutTable(item);
+      if (item.kind === 'enum') this.layoutEnum(item);
+      if (item.kind === 'bytes' || item.kind === 'strings') {
+        const entries = item.entries.map(({ key, value }) => [this.constant(key), value]);
+        define(this.constants, item, this.table(item, this.length(item), entries));
+      }
       if (item.kind === 'global') this.checkType(item);
       if (item.kind === 'fn') {
         for (const param of item.params) this.checkType(param);
-        if (item.result !== 'void') this.checkType({ at: item.at, type: item.result });
+        if (item.owner && !this.structs.has(item.owner)) fail(item.at, `Unknown struct '${item.owner}'`);
+        if (item.result && item.result !== 'void') this.checkType({ at: item.at, type: item.result });
       }
     }
 
+    this.helpers = inlineHelpers(this);
     for (const item of declarations) {
-      if (item.kind === 'fn' || item.kind === 'global') this.collectStrings(item);
+      if (item.kind === 'fn' && !this.helpers.has(item)) this.collectStrings(item);
+      if (item.kind === 'global') this.collectStrings(item);
     }
 
     for (const item of declarations) {
@@ -89,7 +160,7 @@ export class Layout {
   }
 
   checkType({ type, at }) {
-    if (type === 'ptr' || storage.has(type) || this.structs.has(type)) return;
+    if (type === 'ptr' || storage.has(type) || this.structs.has(type) || this.enums.has(type)) return;
     fail(at, `Unknown type '${type}'`);
   }
 
@@ -109,12 +180,30 @@ export class Layout {
     struct.size = align(offset, alignment);
   }
 
-  layoutEnum(items) {
+  layoutEnum(declaration) {
+    const { name, items, columns } = declaration;
+    const members = name ? this.enums.get(name) : this.constants;
+    if (this.structs.has(name)) fail(declaration.at, `Duplicate type '${name}'`);
+
     let next = 0;
+    let count = 0;
+    const entries = columns.map(() => []);
+    const used = new Set();
     for (const item of items) {
       if (item.value) next = this.constant(item.value);
-      define(this.constants, item, next++);
+      if (columns.length && (used.has(next) || next < 0 || next >= 2 ** 32 - 1)) {
+        fail(item.at, `Invalid or duplicate table index ${next}`);
+      }
+      define(members, item, declaration.flags ? 1 << next : next);
+      used.add(next);
+      item.values.forEach((value, i) => entries[i].push([next, value]));
+      count = Math.max(count, ++next);
     }
+    if (!name) return;
+    define(members, { at: declaration.at, name: 'count' }, count);
+    columns.forEach((column, i) => {
+      define(members, column, this.table(column, count, entries[i]));
+    });
   }
 
   length(item) {
@@ -125,14 +214,13 @@ export class Layout {
     return length;
   }
 
-  layoutTable(item) {
-    const length = this.length(item);
+  table(item, length, entries) {
     const width = item.kind === 'bytes' ? 1 : 4;
+    if (length * width >= 2 ** 32) fail(item.at, 'Table exceeds the WebAssembly address space');
     const bytes = Buffer.alloc(length * width);
 
-    for (const { key, value } of item.entries) {
-      const index = this.constant(key);
-      if (index < 0 || index >= length) fail(key.at, `Index outside table '${item.name}'`);
+    for (const [index, value] of entries) {
+      if (index < 0 || index >= length) fail(value.at, `Index outside table '${item.name}'`);
 
       if (width === 1) {
         const byte = this.constant(value);
@@ -144,7 +232,7 @@ export class Layout {
       }
     }
 
-    define(this.constants, item, this.addSegment(bytes, 4));
+    return this.addSegment(bytes, 4);
   }
 
   addSegment(bytes, alignment) {
@@ -163,6 +251,10 @@ export class Layout {
   }
 
   collectStrings(node) {
+    if (node.kind === 'call') {
+      const fn = this.functions.get(node.name);
+      if (this.helpers.has(fn)) return this.collectStrings(fn);
+    }
     if (node.kind === 'literal' && node.text.startsWith('"')) {
       this.intern(stringValue(node));
       return;
@@ -191,7 +283,13 @@ export class Layout {
     }
 
     if (kind === 'name' && this.constants.has(name)) return this.constants.get(name);
-    if (kind === 'field') return this.field(node.target.name, node).offset;
+    if (kind === 'field') {
+      const owner = node.target.name;
+      const members = this.enums.get(owner);
+      if (!members) return this.field(owner, node).offset;
+      if (!members.has(name)) fail(at, `Unknown enum member '${owner}.${name}'`);
+      return members.get(name);
+    }
     if (kind === 'call' && name === 'sizeof' && node.args.length === 1) {
       const type = node.args[0].name;
       const struct = this.structs.get(type);
