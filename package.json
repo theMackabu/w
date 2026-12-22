@@ -1,0 +1,11 @@
+{
+  "name": "wat-minify",
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "test": "node --test w.test.mjs"
+  },
+  "devDependencies": {
+    "binaryen": "132.0.0"
+  }
+}

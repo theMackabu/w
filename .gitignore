@@ -1,0 +1,8 @@
+node_modules/
+/build/
+/minify.mjs
+/minify.wasm
+*.wat
+*.tgz
+npm-debug.log*
+.DS_Store
