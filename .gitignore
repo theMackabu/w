@@ -1,7 +1,6 @@
 node_modules/
-/build/
-/minify.mjs
-/minify.wasm
+build/
+dist/
 *.wat
 *.tgz
 npm-debug.log*

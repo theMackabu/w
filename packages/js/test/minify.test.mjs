@@ -1,6 +1,6 @@
 import { strictEqual, throws } from 'node:assert';
 import { test } from 'node:test';
-import { minify } from './minify.mjs';
+import { minify } from 'wat-minify';
 
 test('declaration tails survive repeated inlining and merging', () => {
   const options = { mangle: false };

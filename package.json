@@ -1,23 +1,17 @@
 {
-  "name": "wat-minify",
-  "version": "1.0.0",
-  "type": "module",
-  "description": "JavaScript minifier written in W and compiled to WebAssembly",
-  "exports": "./minify.mjs",
-  "files": [
-    "minify.mjs",
-    "minify.wasm"
+  "name": "wat-minify-workspace",
+  "private": true,
+  "workspaces": [
+    "packages/w",
+    "packages/minifier",
+    "packages/js"
   ],
   "scripts": {
-    "build": "node build.mjs",
-    "clean": "node build.mjs --clean",
-    "pretest": "npm run build",
-    "test": "node --test minify.test.mjs w.test.mjs",
-    "prebench": "npm run build",
-    "bench": "node bench.mjs",
-    "prepack": "npm run build"
-  },
-  "devDependencies": {
-    "binaryen": "132.0.0"
+    "build": "npm run build -w wat-minify",
+    "build:wasm": "npm run build -w @wat-minify/minifier",
+    "test": "npm test --workspaces",
+    "bench": "npm run bench -w wat-minify --",
+    "clean": "npm run clean --workspaces --if-present && rm -rf build",
+    "pack": "npm pack -w wat-minify"
   }
 }

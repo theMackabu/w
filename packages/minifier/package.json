@@ -1,0 +1,15 @@
+{
+  "name": "@wat-minify/minifier",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": "./build.mjs",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test test/*.test.mjs",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "@wat-minify/w": "1.0.0"
+  }
+}

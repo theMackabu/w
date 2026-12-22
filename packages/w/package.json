@@ -1,0 +1,19 @@
+{
+  "name": "@wat-minify/w",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.mjs",
+    "./build": "./src/build.mjs"
+  },
+  "bin": {
+    "w": "./bin/w.mjs"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "binaryen": "132.0.0"
+  }
+}

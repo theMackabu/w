@@ -1,13 +1,13 @@
 import { strictEqual } from 'node:assert';
 import { readFileSync } from 'node:fs';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const WARMUP_MS = 250;
 const SAMPLE_BYTES = 3_000_000;
 const ROUNDS = 11;
 
 const paths = process.argv.slice(2);
-if (!paths.length) paths.push('./minify.mjs');
+if (!paths.length) paths.push(fileURLToPath(new URL('../dist/minify.mjs', import.meta.url)));
 
 const minifiers = await Promise.all(paths.map(loadMinifier));
 console.log(process.version, paths);
@@ -31,7 +31,7 @@ function createWorkloads() {
   const names = ['path', 'url', 'events', 'assert', 'util', 'fs', 'buffer'];
   const library = names.map(name => sources[name]);
   const undici = sources['internal/deps/undici/undici'];
-  const loader = readFileSync(new URL('loader.mjs', import.meta.url), 'utf8');
+  const loader = readFileSync(new URL('../src/loader.mjs', import.meta.url), 'utf8');
 
   const generated = Array.from({ length: 2000 }, (_, index) =>
     `function compute${index}(value, options) { const scale = options.scale || 2; ` +
