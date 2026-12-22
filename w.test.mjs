@@ -1,5 +1,8 @@
 import { deepStrictEqual, match, strictEqual, throws } from 'node:assert';
-import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { compile } from './w/index.mjs';
 
@@ -96,4 +99,25 @@ test('compiler diagnostics include the file and source location', () => {
   throws(() => build('struct S { x: u8 } fn f(s: S) { s.y = 1 }'), /No field 'y'/);
   throws(() => build('bytes B[2] { 2: 0 }'), /Index outside table/);
   throws(() => build('fn f() { let x: i32; let x: i32 }'), /Duplicate name/);
+});
+
+test('a mismatched reference leaves both outputs untouched', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'w-verify-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+
+  const wasm = join(dir, 'output.wasm');
+  const wat = join(dir, 'output.wat');
+  writeFileSync(wasm, 'original wasm');
+  writeFileSync(wat, 'original wat');
+  const reference = join(dir, 'reference.wasm');
+  writeFileSync(reference, 'different wasm');
+  const result = spawnSync(process.execPath, [
+    'w.mjs', 'examples/node.w', `--check=${reference}`,
+    `--out=${wasm}`, `--wat=${wat}`
+  ], { encoding: 'utf8' });
+
+  strictEqual(result.status, 1);
+  match(result.stderr, /differs .* at byte/);
+  strictEqual(readFileSync(wasm, 'utf8'), 'original wasm');
+  strictEqual(readFileSync(wat, 'utf8'), 'original wat');
 });
