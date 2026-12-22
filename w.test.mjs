@@ -17,7 +17,7 @@ function instantiate(binary) {
   return new WebAssembly.Instance(module).exports;
 }
 
-test('the seven W sources reproduce the reference binary exactly', () => {
+test('the W sources reproduce the reference binary exactly', () => {
   const sources = minifierSources.map(file => ({ file, text: readFileSync(file, 'utf8') }));
 
   const { wat, binary } = compile(sources);

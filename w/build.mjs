@@ -5,11 +5,22 @@ import { compile } from './index.mjs';
 const referenceFile = 'reference/minify.wasm';
 export const minifierSources = [
   'src/core.w',
-  'src/lex.w',
-  'src/parse.w',
+  'src/lex/numbers.w',
+  'src/lex/tokens.w',
+  'src/parse/context.w',
+  'src/parse/expressions.w',
+  'src/parse/statements.w',
   'src/bind.w',
-  'src/compress.w',
-  'src/print.w',
+  'src/analysis.w',
+  'src/compress/logic.w',
+  'src/compress/fold.w',
+  'src/compress/expressions.w',
+  'src/compress/inline.w',
+  'src/compress/statements.w',
+  'src/rename.w',
+  'src/print/members.w',
+  'src/print/expressions.w',
+  'src/print/statements.w',
   'src/main.w'
 ];
 

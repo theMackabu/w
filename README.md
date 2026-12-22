@@ -27,15 +27,17 @@ const output = minify('function double(value) { return value * 2; }');
 | `npm run clean` | Remove `build/`, `minify.mjs` and `minify.wasm` |
 | `npm pack` | Rebuild and package the runtime, README and package metadata locally |
 
-The build compiles the seven `src/*.w` files, compares every byte with [the original optimized module](reference/minify.wasm), and writes `minify.wasm` and `minify.mjs` on success. A mismatch reports the first differing byte and stops before writing any output. Binaryen is pinned to 132.0.0 because optimizer versions can change the binary.
+The build compiles the W files in [source order](w/build.mjs), compares every byte with [the original optimized module](reference/minify.wasm), and writes `minify.wasm` and `minify.mjs` on success. A mismatch reports the first differing byte and stops before writing any output. Binaryen is pinned to 132.0.0 because optimizer versions can change the binary.
 
 The reference is a 49,968-byte snapshot with SHA-256 `ab4fa7a5e3eb4163ac1c64e56377959a481c8b077b613e7461997aaf13bb52dd`. The compiler only reads it after compiling. Future edits belong in the W files.
 
 To try a change that intentionally produces different bytes, compile a candidate separately. Keep the source order to preserve the data layout.
 
 ```sh
-node w.mjs src/core.w src/lex.w src/parse.w src/bind.w src/compress.w src/print.w src/main.w \
-  --out=build/candidate/minify.wasm
+node --input-type=module -e "
+  import { build, minifierSources } from './w/build.mjs';
+  build(minifierSources, { output: 'build/candidate/minify.wasm' });
+"
 cp minify.mjs build/candidate/
 npm run bench -- ./minify.mjs ./build/candidate/minify.mjs
 ```

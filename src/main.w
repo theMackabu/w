@@ -1,17 +1,13 @@
-const OPT_NOMANGLE = 1;
-const OPT_NOCOMPRESS = 2;
-const OPT_NOLICENSE = 4;
-const OPT_TOPLEVEL = 8;
+flags Option { NoMangle, NoCompress, NoLicense, TopLevel }
 
-enum {
-  S_OTHER, S_FN, S_LOOP
-}
+enum Body { Other, Function, Loop }
 
-global outputStart: i32 = 0;
-global outputLength: i32 = 0;
+global outputStart = 0;
+global outputLength = 0;
 
 fn init(base: i32) {
-  let token: i32, start: ptr, end: ptr;
+  let token: i32;
+  let start: ptr;
 
   heapTop = base;
   usedBuckets = 0;
@@ -24,16 +20,15 @@ fn init(base: i32) {
   store8('$', 1, CC);
   memory.fill(CC + '0', 2, 10);
   memory.fill(CC + 128, 1, 128);
-  loop {
-    if (token >=u T_COUNT) break;
-    start = load32(token << 2, OPS);
-    if (start) {
-      if (charClass(byteAt(start)) & 1) {
-        internString(start).keyword = token;
-      }
+
+  for (; token <u Tok.count; token++) {
+    start = load32(token << 2, Tok.text);
+
+    if (start && (charClass(byteAt(start)) & 1)) {
+      internString(start).keyword = token;
     }
-    token = token + 1;
   }
+
   A_async = internString("async");
   A_await = internString("await");
   A_yield = internString("yield");
@@ -52,15 +47,17 @@ fn init(base: i32) {
   A_meta = internString("meta");
   discard internString("__proto__");
   discard internString("constructor");
-  end = "await yield let static implements interface package private protected public eval arguments undefined NaN Infinity async of get set #constructor ";
+  let end: ptr = "await yield let static implements interface package private protected public eval arguments undefined NaN Infinity async of get set #constructor ";
+
   start = end;
-  while (byteAt(end)) {
+
+  for (; byteAt(end); end++) {
     if (byteAt(end) == ' ') {
       internBytes(start, end - start).reserved = 1;
       start = end + 1;
     }
-    end = end + 1;
   }
+
   A_assert = internString("assert");
   store32(LEGAL, 0);
   licenseTail = LEGAL;
@@ -89,66 +86,75 @@ export fn prepare(capacity: i32) -> ptr {
   heapEnd = memory.size() << 16;
   heapTop = heap_base + 7 & -8;
   source = alloc(capacity + 16);
+
   return source;
 }
 
 export fn minify(length: i32, options: i32) -> ptr {
-  let base: ptr, strict: i32, context: FunctionContext, statements: Node, start: ptr;
-  let top: Scope, previous: Node, current: Node, rest: Node;
-  let estimate: i32, entry: License, startOfLine: ptr;
+  let strict: i32;
+  let context: FunctionContext;
+  let statements: Node;
+  let start: ptr;
+  let previous: Node;
+  let current: Node;
+  let entry: License;
 
   sourceEnd = source + length;
   store64(sourceEnd, 0n);
-  base = heapTop;
+  let base: ptr = heapTop;
 
   do {
     init(base);
     cursor = source;
+
     if ((byteAt(source) == 0xEF) & (load8(source, 1) == 0xBB) & (load8(source, 2) == 0xBF)) {
-      cursor = cursor + 3;
+      cursor += 3;
     }
+
     if ((byteAt(cursor) == '#') & (load8(cursor, 1) == '!')) {
       unicodeLineBreak = 0;
       let byte: i32;
+
       loop {
         byte = byteAt(cursor);
+
         if (!byte | ((byte == '\n') | (byte == '\r'))) break;
-        if (byte == 0xE2) {
-          if (unicodeSpace(cursor)) {
-            if (unicodeLineBreak) break;
-          }
-        }
-        cursor = cursor + 1;
+        if (byte == 0xE2 && unicodeSpace(cursor) && unicodeLineBreak) break;
+
+        cursor++;
       }
     }
+
     start = cursor;
     context = pushFunction(0);
     context.strict = strict;
     nextToken();
     statements = parseStatements();
-    if (!isToken(T_EOF)) {
+
+    if (!isToken(Tok.Eof)) {
       unexpected();
     }
+
     popFunction();
-    if (isModule & !strict) {
-      if (annexB) {
-        strict = 1;
-        continue;
-      }
+
+    if ((isModule & !strict) && annexB) {
+      strict = 1;
+      continue;
     }
   }
 
-  keepTopLevel = !isModule & !(options & OPT_TOPLEVEL);
-  top = pushScope(1);
+  keepTopLevel = !isModule & !(options & Option.TopLevel);
+  let top: Scope = pushScope(1);
+
   functionScope = top;
   declareSymbols(context.vars);
   declareSymbols(context.top.declarations);
   bindList(statements);
   popScope();
 
-  current = statements;
-  while (current) {
-    if (current.type != DIRECTIVE) break;
+  for (current = statements; current; current = current.next) {
+    if (current.type != Kind.Directive) break;
+
     if (isModule & (current.y == 12)) {
       if (previous) {
         previous.next = current.next;
@@ -158,51 +164,51 @@ export fn minify(length: i32, options: i32) -> ptr {
     } else {
       previous = current;
     }
-    current = current.next;
   }
 
-  if (!(options & OPT_NOCOMPRESS)) {
-    rest = compressStatements(current, S_OTHER);
+  if (!(options & Option.NoCompress)) {
+    let rest = compressStatements(current, Body.Other);
+
     if (previous) {
       previous.next = rest;
     } else {
       statements = rest;
     }
   }
-  rename(top, !(options & OPT_NOMANGLE));
 
-  estimate = length * 3 + 65536;
-  entry = load32(LEGAL);
-  while (entry) {
-    estimate = estimate + (entry.length + 2);
-    entry = entry.next;
+  rename(top, !(options & Option.NoMangle));
+  let estimate = length * 3 + 65536;
+
+  for (entry = load32(LEGAL); entry; entry = entry.next) {
+    estimate += entry.length + 2;
   }
+
   reserve(heapTop + estimate + 65536);
   outputStart = heapTop + 16;
   output = outputStart;
-  heapTop = heapTop + (estimate + 32);
+  heapTop += estimate + 32;
   store16(output - 2, 0x0a0a);
 
-  if (start >u source) {
-    if (load8(start - 1) != 0xBF) {
-      startOfLine = select(source, source + 3, byteAt(source) == '#');
-      printBytes(startOfLine, start - startOfLine);
-      printByte('\n');
-    }
+  if (start >u source && load8(start - 1) != 0xBF) {
+    let startOfLine: ptr = select(source, source + 3, byteAt(source) == '#');
+
+    printBytes(startOfLine, start - startOfLine);
+    printByte('\n');
   }
+
   printStatements(statements);
   printSemicolon();
 
-  if (!(options & OPT_NOLICENSE)) {
-    entry = load32(LEGAL);
-    while (entry) {
+  if (!(options & Option.NoLicense)) {
+    for (entry = load32(LEGAL); entry; entry = entry.next) {
       printByte('\n');
       printBytes(entry.s, entry.length);
-      entry = entry.next;
     }
   }
+
   printByte('\n');
   outputLength = output - outputStart;
+
   return outputStart;
 }
 
