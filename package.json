@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
+    "build": "node w.mjs --minifier",
     "test": "node --test w.test.mjs"
   },
   "devDependencies": {

@@ -2,8 +2,27 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { compile } from './index.mjs';
 
+const referenceFile = 'reference/minify.wasm';
+export const minifierSources = [
+  'src/core.w',
+  'src/lex.w',
+  'src/parse.w',
+  'src/bind.w',
+  'src/compress.w',
+  'src/print.w',
+  'src/main.w'
+];
+
+export function buildMinifier(options = {}) {
+  build(minifierSources, {
+    output: 'minify.wasm',
+    reference: referenceFile,
+    ...options
+  });
+}
+
 export function build(files, { output, watFile, reference, debug, names }) {
-  const inputs = new Set(files.map(file => resolve(file)));
+  const inputs = new Set([...files, referenceFile].map(file => resolve(file)));
   if (reference) inputs.add(resolve(reference));
 
   const outputs = [output, watFile].filter(Boolean).map(file => resolve(file));
